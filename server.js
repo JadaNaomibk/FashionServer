@@ -1,129 +1,88 @@
-// server.js
-// my tiny fashion inventory server — keep it simple, pass the SBA, upgrade later
+// server.js — one-page app, no EJS. keep it tiny + working.
 const express = require('express');
 const path = require('path');
 const app = express();
-const port = process.env.PORT || 3000;
+const port = Number(process.env.PORT) || 3000;
 
-// i want EJS pages
-app.set('view engine', 'ejs');
-app.set('views', path.join(__dirname, 'views'));
+// body parsers so form + JSON both work
+app.use(express.urlencoded({ extended: true })); // handles <form method="POST">
+app.use(express.json());                         // handles JSON bodies
 
-// let me parse JSON + form bodies
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
-
-// serve static files if i add css later
+// serve my static site
 app.use(express.static(path.join(__dirname, 'public')));
 
-// my cute logger so i can see what hits my server
-app.use((req, res, next) => {
-  console.log(`${new Date().toISOString()} - ${req.method} ${req.originalUrl}`);
+// baby logger so i can see traffic
+app.use((req, _res, next) => {
+  console.log(new Date().toISOString(), req.method, req.originalUrl);
   next();
 });
 
-// my in-memory "database" — good enough for SBA, Mongo comes later
+// in-memory “db” — good enough for SBA
 let nextId = 3;
 const items = [
-  { id: 1, name: 'Chrome Hoodie', brand: 'JadaNaomi', price: 120, category: 'tops',   dropDate: '2025-10-01' },
+  { id: 1, name: 'Chrome Hoodie', brand: 'JadaNaomi', price: 120, category: 'tops',    dropDate: '2025-10-01' },
   { id: 2, name: 'Metallic Pastel Skirt', brand: 'JadaNaomi', price: 180, category: 'bottoms', dropDate: '2025-10-05' }
 ];
 
-// quick helper: find item by id
-function findItem(id) {
-  const n = Number(id);
-  if (Number.isNaN(n)) return null;
-  return items.find(i => i.id === n) || null;
-}
-
-// baby validator — i just want required fields + non-negative price
+// tiny validator — required name/brand, price must be >= 0 if provided
 function validateItem(req, res, next) {
-  const { name = '', brand = '', price = '', category = '', dropDate = '' } = req.body || {};
-  const clean = {
-    name: String(name).trim(),
-    brand: String(brand).trim(),
-    category: String(category).trim(),
-    dropDate: String(dropDate).trim(),
-    price: price === '' || price === undefined ? null : Number.parseFloat(price)
-  };
+  const b = req.body || {};
+  const name = (b.name || '').toString().trim();
+  const brand = (b.brand || '').toString().trim();
+  const category = (b.category || '').toString().trim();
+  const dropDate = (b.dropDate || '').toString().trim();
 
+  let price = b.price;
   const errors = [];
-  if (!clean.name) errors.push('name is required');
-  if (!clean.brand) errors.push('brand is required');
-  if (clean.price !== null && (Number.isNaN(clean.price) || clean.price < 0)) {
-    errors.push('price must be a non-negative number (or leave it blank)');
+  if (!name) errors.push('name is required');
+  if (!brand) errors.push('brand is required');
+
+  if (price === '' || price === undefined || price === null) {
+    price = null;
+  } else {
+    const n = Number.parseFloat(price);
+    if (Number.isNaN(n) || n < 0) errors.push('price must be a non-negative number (or leave it blank)');
+    else price = n;
   }
 
   if (errors.length) {
-    // if the request came from the HTML form, re-render the form with errors
-    const wantsHTML = (req.headers.accept || '').includes('text/html');
-    if (wantsHTML) {
-      return res.status(400).render('newItemForm', { errors, values: req.body });
-    }
-    // otherwise send JSON errors
+    // since i’m not using templates, i’ll just send JSON on error
     return res.status(400).json({ ok: false, errors });
   }
 
-  req.validItem = clean;
+  req.validItem = { name, brand, price, category, dropDate };
   next();
 }
 
-/* --------------------- HTML PAGES --------------------- */
-
-// home page — list my items
-app.get('/', (req, res) => {
-  res.render('list', { items, created: req.query.created === '1' });
-});
-
-// show the "add a new item" form
-app.get('/items/new', (req, res) => {
-  res.render('newItemForm', { errors: [], values: {} });
-});
-
-// handle form submit -> add item -> bounce back to home
-app.post('/items', validateItem, (req, res) => {
-  const newItem = { id: nextId++, ...req.validItem };
-  items.push(newItem);
-  res.redirect('/?created=1'); // little success flash on list page
-});
-
-/* ---------------------- JSON API ---------------------- */
-
-// list all items
-app.get('/api/items', (req, res) => {
+// API: list all items
+app.get('/api/items', (_req, res) => {
   res.json({ ok: true, count: items.length, data: items });
 });
 
-// get one item
-app.get('/api/items/:id', (req, res) => {
-  const found = findItem(req.params.id);
-  if (!found) return res.status(404).json({ ok: false, error: 'Item not found' });
-  res.json({ ok: true, data: found });
-});
-
-// create via JSON (for Postman/fetch)
+// API: create item (AJAX path)
 app.post('/api/items', validateItem, (req, res) => {
   const newItem = { id: nextId++, ...req.validItem };
   items.push(newItem);
   res.status(201).json({ ok: true, data: newItem });
 });
 
-/* -------------- 404 + error handlers ----------------- */
-
-app.use((req, res) => {
-  const wantsHTML = (req.headers.accept || '').includes('text/html');
-  if (wantsHTML) return res.status(404).send('<h1>404 Not Found</h1>');
-  return res.status(404).json({ ok: false, error: 'Not Found' });
+// classic HTML form submit path (no JS needed on front-end)
+app.post('/items', validateItem, (req, res) => {
+  const newItem = { id: nextId++, ...req.validItem };
+  items.push(newItem);
+  // good old redirect back to the page so i see the new list
+  res.redirect('/');
 });
 
-app.use((err, req, res, next) => {
+// fallback 404
+app.use((_req, res) => res.status(404).send('<h1>404 Not Found</h1>'));
+
+// centralized error safety net
+app.use((err, _req, res, _next) => {
   console.error('unexpected error:', err);
-  const wantsHTML = (req.headers.accept || '').includes('text/html');
-  if (wantsHTML) return res.status(500).send('<h1>500 Internal Server Error</h1>');
-  res.status(500).json({ ok: false, error: 'Internal Server Error' });
+  res.status(500).send('<h1>500 Internal Server Error</h1>');
 });
 
-// let me run it
 app.listen(port, () => {
   console.log(`server listening at http://localhost:${port}`);
 });
