@@ -22,5 +22,8 @@
   "bugs": {
     "url": "https://github.com/JadaNaomibk/FashionServer/issues"
   },
-  "homepage": "https://github.com/JadaNaomibk/FashionServer#readme"
+  "homepage": "https://github.com/JadaNaomibk/FashionServer#readme",
+  "engines": {
+    "node": "20.x"
+  }
 }
