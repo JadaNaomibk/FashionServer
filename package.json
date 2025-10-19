@@ -7,7 +7,20 @@
     "dev": "node server.js"
   },
   "dependencies": {
-    "express": "^4.19.2"
-  }
+    "ejs": "^3.1.10",
+    "express": "^4.21.2"
+  },
+  "description": "",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/JadaNaomibk/FashionServer.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/JadaNaomibk/FashionServer/issues"
+  },
+  "homepage": "https://github.com/JadaNaomibk/FashionServer#readme"
 }
-

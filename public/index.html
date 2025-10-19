@@ -1,92 +1,192 @@
 <!doctype html>
-<html>
+<html lang="en">
   <head>
     <meta charset="utf-8"/>
-    <title>Fashion Inventory</title>
+    <title>Fashion Inventory (Beginner Vanilla)</title>
     <meta name="viewport" content="width=device-width, initial-scale=1"/>
     <link rel="stylesheet" href="/style.css">
   </head>
   <body>
-    <header style="display:flex;justify-content:space-between;align-items:center;gap:16px;">
+    <header>
       <h1>Fashion Inventory</h1>
-      <a href="#add">➕ Add item</a>
+      <a class="button" href="#add">➕ Add item</a>
     </header>
 
-    <section id="list">
-      <p id="empty" style="display:none;">no items yet — i’ll add one now.</p>
-      <ul id="items" style="list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;padding:0;"></ul>
-    </section>
+    <main>
+      <section aria-labelledby="list-heading">
+        <h2 id="list-heading" class="visually-hidden">Item List</h2>
+        <p id="empty" class="muted" style="display:none;">no items yet — i’ll add one now.</p>
+        <ul id="items"></ul>
+      </section>
 
-    <hr/>
+      <hr style="margin:24px 0;"/>
 
-    <section id="add">
-      <h2>Add Item</h2>
-      <!-- CLASSIC FORM: posts to /items (server saves + redirects back to /) -->
-      <form action="/items" method="POST" style="display:grid;gap:12px;max-width:420px;">
-        <label>name* <input name="name" required></label>
-        <label>brand* <input name="brand" required></label>
-        <label>price (USD) <input name="price" type="number" step="0.01" min="0"></label>
-        <label>category <input name="category"></label>
-        <label>drop date (YYYY-MM-DD) <input name="dropDate" placeholder="2025-10-09"></label>
-        <button type="submit">create</button>
-      </form>
-      <p id="err" style="color:#b00020;"></p>
-    </section>
+      <section id="add" aria-labelledby="add-heading">
+        <h2 id="add-heading">Add Item</h2>
 
-    <footer style="margin-top:16px;">
-      <small>api: <a href="/api/items">/api/items</a></small>
+        <!-- Classic form: server saves + redirects back to / -->
+        <form action="/items" method="POST" id="item-form" novalidate>
+          <label>
+            name*
+            <input name="name" required aria-required="true" autocomplete="off" />
+          </label>
+
+          <label>
+            brand*
+            <input name="brand" required aria-required="true" autocomplete="off" />
+          </label>
+
+          <label>
+            price (USD)
+            <input name="price" type="number" step="0.01" min="0" inputmode="decimal" />
+          </label>
+
+          <label>
+            category
+            <input name="category" autocomplete="off" />
+          </label>
+
+          <label>
+            drop date (YYYY-MM-DD)
+            <input name="dropDate" placeholder="2025-10-09" pattern="\\d{4}-\\d{2}-\\d{2}" />
+          </label>
+
+          <button type="submit">create</button>
+          <p id="err" role="alert"></p>
+        </form>
+
+        <p class="muted" style="margin-top:8px;">
+          api: <a href="/api/items">/api/items</a>
+        </p>
+      </section>
+    </main>
+
+    <footer>
+      <small class="muted">Built with plain HTML, CSS, and JavaScript.</small>
     </footer>
 
     <script>
-      // i load the list from the api and render it into <ul id="items">
-      async function loadItems() {
-        try {
-          const res = await fetch('/api/items');
-          const json = await res.json();
-          const list = document.getElementById('items');
-          const empty = document.getElementById('empty');
-          list.innerHTML = '';
+      // Format price like $1,234.56
+      const formatUSD = (value) => {
+        const n = Number(value);
+        if (!Number.isFinite(n)) return null;
+        return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(n);
+      };
 
-          if (!json.ok || !Array.isArray(json.data) || json.data.length === 0) {
+      function looksLikeISODate(s) {
+        if (!s) return true;
+        return /^\\d{4}-\\d{2}-\\d{2}$/.test(String(s));
+      }
+
+      async function loadItems() {
+        const list = document.getElementById('items');
+        const empty = document.getElementById('empty');
+        list.innerHTML = '';
+
+        try {
+          const res = await fetch('/api/items', { headers: { 'Accept': 'application/json' } });
+          if (!res.ok) {
+            console.error('Bad response:', res.status, res.statusText);
+            empty.style.display = 'block';
+            return;
+          }
+          const json = await res.json();
+          const items = Array.isArray(json?.data) ? json.data : [];
+
+          if (items.length === 0) {
             empty.style.display = 'block';
             return;
           }
           empty.style.display = 'none';
 
-          json.data.forEach((it) => {
+          for (const it of items) {
             const li = document.createElement('li');
-            li.style.cssText = "border:1px solid #ddd;border-radius:8px;padding:12px;background:#fff;";
-            li.innerHTML = `
-              <h3 style="margin:0 0 8px 0;">${escapeHTML(it.name)}</h3>
-              <p><strong>brand:</strong> ${escapeHTML(it.brand || '')}</p>
-              ${renderPrice(it.price)}
-              ${it.category ? `<p><strong>category:</strong> ${escapeHTML(it.category)}</p>` : ''}
-              ${it.dropDate ? `<p><strong>drop:</strong> ${escapeHTML(it.dropDate)}</p>` : ''}
-            `;
+            li.className = 'card';
+
+            const h3 = document.createElement('h3');
+            h3.textContent = String(it?.name ?? '');
+            li.appendChild(h3);
+
+            const brandP = document.createElement('p');
+            brandP.innerHTML = '<strong>brand:</strong> ';
+            const brandSpan = document.createElement('span');
+            brandSpan.textContent = String(it?.brand ?? '');
+            brandP.appendChild(brandSpan);
+            li.appendChild(brandP);
+
+            if (it?.price !== undefined && it?.price !== null && it?.price !== '') {
+              const priceP = document.createElement('p');
+              const formatted = formatUSD(it.price);
+              if (formatted) {
+                priceP.innerHTML = '<strong>price:</strong> ';
+                const priceSpan = document.createElement('span');
+                priceSpan.textContent = formatted;
+                priceP.appendChild(priceSpan);
+                li.appendChild(priceP);
+              }
+            }
+
+            if (it?.category) {
+              const catP = document.createElement('p');
+              catP.innerHTML = '<strong>category:</strong> ';
+              const catSpan = document.createElement('span');
+              catSpan.textContent = String(it.category);
+              catP.appendChild(catSpan);
+              li.appendChild(catP);
+            }
+
+            if (it?.dropDate) {
+              const dropP = document.createElement('p');
+              dropP.innerHTML = '<strong>drop:</strong> ';
+              const dropSpan = document.createElement('span');
+              dropSpan.textContent = String(it.dropDate);
+              dropP.appendChild(dropSpan);
+              li.appendChild(dropP);
+            }
+
             list.appendChild(li);
-          });
-        } catch (e) {
-          console.error('failed to load items', e);
+          }
+        } catch (err) {
+          console.error('failed to load items:', err);
+          empty.style.display = 'block';
         }
       }
 
-      function renderPrice(price) {
-        if (price === null || price === undefined || price === '') return '';
-        const n = Number(price);
-        if (Number.isNaN(n)) return '';
-        return `<p><strong>price:</strong> $${n.toFixed(2)}</p>`;
-      }
+      (function wireForm() {
+        const form = document.getElementById('item-form');
+        const errBox = document.getElementById('err');
 
-      function escapeHTML(str) {
-        return String(str)
-          .replaceAll('&', '&amp;')
-          .replaceAll('<', '&lt;')
-          .replaceAll('>', '&gt;')
-          .replaceAll('"', '&quot;')
-          .replaceAll("'", '&#39;');
-      }
+        form.addEventListener('submit', function (e) {
+          errBox.textContent = '';
 
-      // load list when page opens
+          const fd = new FormData(form);
+          const name = (fd.get('name') || '').toString().trim();
+          const brand = (fd.get('brand') || '').toString().trim();
+          const priceRaw = (fd.get('price') || '').toString().trim();
+          const dropDate = (fd.get('dropDate') || '').toString().trim();
+
+          if (name.length === 0 || brand.length === 0) {
+            e.preventDefault();
+            errBox.textContent = 'Please fill in both name and brand.';
+            return;
+          }
+          if (priceRaw) {
+            const n = Number(priceRaw);
+            if (!Number.isFinite(n) || n < 0) {
+              e.preventDefault();
+              errBox.textContent = 'Price must be a non-negative number (e.g., 49.99).';
+              return;
+            }
+          }
+          if (!looksLikeISODate(dropDate)) {
+            e.preventDefault();
+            errBox.textContent = 'Drop date must look like YYYY-MM-DD (e.g., 2025-10-09).';
+            return;
+          }
+          // Let the browser submit; server will save and redirect.
+        });
+      })();
+
       loadItems();
     </script>
   </body>
